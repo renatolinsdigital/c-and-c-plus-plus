@@ -4,6 +4,7 @@
 #include <cctype>
 #include <iostream>
 #include <optional>
+#include <sstream>
 #include <string_view>
 #include <utility>
 
@@ -77,13 +78,13 @@ void Game::run() {
     while (state_ == State::Playing) {
         render();
 
-        std::string line;
-        if (!std::getline(std::cin, line)) {  // input was closed (Ctrl+D / Ctrl+Z)
+        const std::optional<char> key = console::readKey();  // returns as soon as a key is pressed
+        if (!key) {  // no more input
             state_ = State::Quit;
             break;
         }
         messages_.clear();
-        processCommands(line);
+        handleKey(*key);
 
         if (state_ == State::LevelComplete) {
             score_ += 50;
@@ -126,30 +127,22 @@ void Game::loadLevel(std::size_t index) {
     }
 }
 
-void Game::processCommands(const std::string& line) {
-    // Several keys can be typed at once: "ddds" moves right 3 times, then down
-    for (const char key : line) {
-        if (state_ != State::Playing) {
-            return;
-        }
-        if (key == 'q' || key == 'Q') {
-            state_ = State::Quit;
-            return;
-        }
+void Game::handleKey(char key) {
+    if (key == 'q' || key == 'Q') {
+        state_ = State::Quit;
+        return;
+    }
 
-        const std::optional<Vec2> direction = directionForKey(key);
-        if (!direction) {
-            if (!std::isspace(static_cast<unsigned char>(key))) {
-                log(std::string("Unknown key '") + key + "'. Use w, a, s, d or q.");
-            }
-            continue;
-        }
+    const std::optional<Vec2> direction = directionForKey(key);
+    if (!direction) {
+        log("Use W, A, S and D to move, or Q to quit.");
+        return;
+    }
 
-        if (movePlayer(*direction)) {
-            ++turn_;
-            if (state_ == State::Playing) {
-                updateEnemies();
-            }
+    if (movePlayer(*direction)) {
+        ++turn_;
+        if (state_ == State::Playing) {
+            updateEnemies();
         }
     }
 }
@@ -262,29 +255,34 @@ void Game::render() const {
     }
     frame[player_.position()] = player_.glyph();
 
-    // 3. Print the HUD, the map and the messages
-    console::clear();
-    std::cout << "GEM CRAWLER  |  Level " << levelIndex_ + 1 << "/" << levels_.size() << ": "
-              << level_.name() << '\n'
-              << "HP [" << std::string(static_cast<std::size_t>(player_.health()), '#')
-              << std::string(static_cast<std::size_t>(Player::kMaxHealth - player_.health()), '-')
-              << "]   Gems " << gemsCollected_ << "/" << level_.totalGems() << "   Score "
-              << score_ << "   Turn " << turn_ << "\n\n";
+    // 3. Write the HUD, the map and the messages into a string stream first. The screen is
+    //    redrawn on every key press, and one big print is much faster than hundreds of
+    //    small ones, so the picture doesn't flicker
+    std::ostringstream screen;
+    screen << "GEM CRAWLER  |  Level " << levelIndex_ + 1 << "/" << levels_.size() << ": "
+           << level_.name() << '\n'
+           << "HP [" << std::string(static_cast<std::size_t>(player_.health()), '#')
+           << std::string(static_cast<std::size_t>(Player::kMaxHealth - player_.health()), '-')
+           << "]   Gems " << gemsCollected_ << "/" << level_.totalGems() << "   Score "
+           << score_ << "   Turn " << turn_ << "\n\n";
 
     for (int y = 0; y < frame.height(); ++y) {
         for (int x = 0; x < frame.width(); ++x) {
             const char c = frame[{x, y}];
-            std::cout << colorFor(c) << c;
+            screen << colorFor(c) << c;
         }
-        std::cout << "\x1b[0m\n";
+        screen << "\x1b[0m\n";
     }
 
-    std::cout << "\n@ you   $ gem   X sealed exit   E open exit   b bat (1 dmg)   T troll (2 dmg)\n\n";
+    screen << "\n@ you   $ gem   X sealed exit   E open exit   b bat (1 dmg)   T troll (2 dmg)\n\n";
     for (const std::string& message : messages_) {
-        std::cout << "> " << message << '\n';
+        screen << "> " << message << '\n';
     }
     if (state_ == State::Playing) {
-        std::cout << "\nMove with w/a/s/d (you can chain keys, like \"ddw\"), q to quit. Then press Enter: "
-                  << std::flush;
+        screen << "\nMove with W A S D (no need to press Enter). Q quits. ";
     }
+
+    // 4. Show the finished frame
+    console::clear();
+    std::cout << screen.str() << std::flush;
 }

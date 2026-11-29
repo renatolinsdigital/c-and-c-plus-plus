@@ -8,6 +8,7 @@ out/
 *.ilk
 *.dSYM/
 a.out
+.vscode/
 
 # IDE folders
 .vs/

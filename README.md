@@ -46,6 +46,8 @@ flowchart LR
 
 __How to use this tutorial:__ Almost every example is a complete program that you can copy, compile and run, so type them, break them, and see what happens. The best way to learn these languages is by reading compiler errors and fixing them yourself. Chapters that cover topics with a direct equivalent in Unreal Engine end with an __Unreal Engine connection__ note, so by the time you open Unreal for the first time, its code will look familiar. At the end you'll find a final chapter where we build a small game using most of what was learned, some proposed exercises (with answers), and a BONUS section about taking your first steps in Unreal Engine.
 
+__Before you start, install Visual Studio Community:__ If you're on Windows, the best first step is to install __Visual Studio Community__ (__visualstudio.microsoft.com__), the free edition of Microsoft's IDE (Visual Studio, not Visual Studio Code). Select the __"Desktop development with C++"__ workload during the installation, and that one installer gives you everything you need to start writing C and C++: the MSVC compiler, an editor, a debugger and support for CMake projects. Unreal Engine also requires it on Windows, so the time isn't wasted. Chapter 2 walks through the installation, and also covers the options for macOS and Linux.
+
 ## Table of Contents
 
 - [1. Considerations: What are C and C++, and why learn them](#1-considerations-what-are-c-and-c-and-why-learn-them)
@@ -146,7 +148,7 @@ Ps. Unreal Engine uses MSVC on Windows and Clang on macOS and Linux, but the C a
 
 1. __Installing a compiler on Windows__
 
-__Option A - Visual Studio Community (recommended if you are heading to Unreal Engine):__ Download the free __Visual Studio Community__ edition from __visualstudio.microsoft.com__ (Visual Studio, not Visual Studio Code). During the installation, select the workload __"Desktop development with C++"__. When you get to Unreal Engine, you'll also add the __"Game development with C++"__ workload, since Unreal on Windows requires Visual Studio's compiler. Unreal's documentation (page "Setting Up Visual Studio") lists the exact version each engine release expects.
+__Option A - Visual Studio Community (recommended if you are heading to Unreal Engine):__ Download the free __Visual Studio Community__ edition from __visualstudio.microsoft.com__ (Visual Studio, not Visual Studio Code). During the installation, select the workload __"Desktop development with C++"__. It also includes the __"C++ CMake tools for Windows"__, which let Visual Studio open CMake projects directly, like the game in Chapter 23. When you get to Unreal Engine, you'll also add the __"Game development with C++"__ workload, since Unreal on Windows requires Visual Studio's compiler. Unreal's documentation (page "Setting Up Visual Studio") lists the exact version each engine release expects.
 
 To compile from the command line with MSVC, open the __"Developer PowerShell for VS"__ (or "Developer Command Prompt for VS") from the Start menu. A regular terminal doesn't know where `cl` is. You can also create a "Console App" project inside Visual Studio and press `Ctrl + F5` to build and run it.
 
@@ -3959,7 +3961,7 @@ The complete source code is in the [game](game) folder of this repository, ready
 
 __The rules:__
 
-* You are the `@`. Move one tile per turn with `w`, `a`, `s` and `d` (and press Enter). You can type several moves at once, like `ddds`.
+* You are the `@`. Press `w`, `a`, `s` or `d` to move one tile. The move happens as soon as you press the key, with no need to press Enter. Every move is one turn, and `q` quits.
 * Collect every gem (`$`) to open the exit. The exit is shown as `X` while sealed, and as `E` once it's open. Walk into it to finish the level.
 * Bats (`b`) flutter around randomly. Trolls (`T`) are slow (they move every other turn), but they chase you when you get close.
 * Bumping into an enemy (or being bumped by one) defeats it, but costs you health: 1 HP for a bat, 2 HP for a troll. You have 5 HP, and you recover 2 HP after each level.
@@ -3986,7 +3988,7 @@ HP [#####]   Gems 0/5   Score 0   Turn 0
 
 > Collect every gem ($) to open the exit, then walk into it (E).
 
-Move with w/a/s/d (you can chain keys, like "ddw"), q to quit. Then press Enter:
+Move with W A S D (no need to press Enter). Q quits.
 ```
 
 __What we'll use, and where:__
@@ -3994,7 +3996,7 @@ __What we'll use, and where:__
 | Technique | Chapter | Where it appears in the game |
 |---|---|---|
 | Header and source files, include guards, separate compilation | 10 | Every module is split into `.h` and `.cpp` files |
-| Conditional compilation (`#ifdef`) | 10 | `Console.cpp` enables colors only on Windows |
+| Conditional compilation (`#ifdef`) | 10 | `Console.cpp` has separate code for Windows and for Linux/macOS, to enable colors and read single key presses |
 | `enum class` and `switch` | 9, 12 | `Tile`, `EnemyKind` and the game `State` |
 | Namespaces | 12 | `Dir::Up`, `console::clear()`, an anonymous namespace in `Game.cpp` |
 | Classes, constructors and encapsulation | 13, 14 | `Level` validates itself when built, `Player` protects its health |
@@ -4006,7 +4008,7 @@ __What we'll use, and where:__
 | Move semantics | 19 | `std::move` when storing the level list and messages |
 | Lambdas and algorithms | 20 | `std::erase_if`, `std::ranges::find_if`, `std::ranges::min_element`, `std::ranges::copy_if` |
 | Exceptions | 21 | `LevelError` for broken levels, caught in `main` |
-| `std::optional`, `= default` comparisons | 22 | Mapping keys to directions, comparing `Vec2`s |
+| `std::optional`, `= default` comparisons | 22 | Reading keys and mapping them to directions, comparing `Vec2`s |
 
 __Project structure:__
 
@@ -4033,7 +4035,7 @@ classDiagram
         -Player player_
         -vector~unique_ptr~Enemy~~ enemies_
         +run()
-        -processCommands(line)
+        -handleKey(key)
         -movePlayer(direction) bool
         -updateEnemies()
         -render()
@@ -4074,7 +4076,7 @@ classDiagram
     Level *-- Grid
 ```
 
-__The game loop:__ Since the game is turn-based, each repetition of the loop waits for the player's command. Then the player moves, and every enemy gets its turn:
+__The game loop:__ Since the game is turn-based, each repetition of the loop waits for the player to press a key. As soon as a key is pressed, the player moves, and every enemy gets its turn:
 
 ```mermaid
 ---
@@ -4084,8 +4086,8 @@ config:
 ---
 flowchart TD
     A["Load level 1"] --> B["Render the map,<br/>the HUD and messages"]
-    B --> C["Read a line of commands<br/>(like 'ddw')"]
-    C --> D["For each key:<br/>move the player"]
+    B --> C["Wait for a key press<br/>(w, a, s or d)"]
+    C --> D["Move the player"]
     D --> E["Each enemy decides and<br/>makes its move (polymorphism)"]
     E --> F["Check collisions,<br/>remove defeated enemies"]
     F --> G{"Level complete?"}
@@ -4489,12 +4491,23 @@ Vec2 Troll::decideMove(const TurnInfo& info) {
 
 #### Step 5: Console.h and Console.cpp - platform-specific code
 
-To clear the screen and draw in color, the game prints __ANSI escape codes__: special character sequences that start with `\x1b[` and that terminals interpret as commands. Linux and macOS terminals understand them by default. On Windows, they must be enabled through a Windows API call, which only exists there, so it's wrapped in `#ifdef _WIN32` (Chapter 10). On other systems, `enableAnsiCodes()` simply does nothing:
+Two parts of the game depend on the operating system, so they get a module of their own.
+
+__Colors and clearing the screen:__ The game prints __ANSI escape codes__: special character sequences that start with `\x1b[` and that terminals interpret as commands. Linux and macOS terminals understand them by default. On Windows, they must be enabled through a Windows API call, which only exists there, so it's wrapped in `#ifdef _WIN32` (Chapter 10). On other systems, `enableAnsiCodes()` simply does nothing.
+
+__Reading one key at a time:__ `std::cin` only receives what you type after you press Enter, because the terminal holds each line until then (that's what lets you fix typos with Backspace). A game needs each key the moment it's pressed, and the C++ standard library has no way to ask for that, so `readKey()` uses each system's own API:
+
+* On __Windows__, `_getch()` (from `<conio.h>`) waits for one key and returns it immediately, without printing it. Arrows and function keys send two codes (the first one is 0 or 0xE0), so the second one is read and discarded.
+* On __Linux and macOS__, the terminal is configured through the POSIX __termios__ API. Just while waiting for the key, we turn off "canonical mode" (the line buffering) and "echo" (printing what is typed), read the key with `read()`, and then put the original settings back. `ISIG` is turned off too, so Ctrl+C arrives as a normal key (code 3) and the game can quit cleanly, instead of being killed while the terminal is still in that special mode.
+
+When the input doesn't come from a keyboard (for example `echo ddds | ./gem_crawler 42`), both versions just read the next character from `std::cin`. That's handy for testing the game with a fixed list of moves:
 
 __game/src/Console.h__
 
 ```cpp
 #pragma once
+
+#include <optional>
 
 // Small platform-specific helpers for the terminal (Chapter 10: header + source file)
 namespace console {
@@ -4506,6 +4519,11 @@ void enableAnsiCodes();
 // Clears the terminal and moves the cursor to the top-left corner
 void clear();
 
+// Waits for a single key press and returns it right away: no need to press Enter,
+// and the key isn't printed on the screen. Special keys (like the arrows) return '\0'.
+// Returns std::nullopt when there is no more input (or on Ctrl+C in Linux and macOS).
+std::optional<char> readKey();
+
 }  // namespace console
 ```
 
@@ -4514,16 +4532,37 @@ __game/src/Console.cpp__
 ```cpp
 #include "Console.h"
 
+#include <cstdio>
 #include <iostream>
 
-// Conditional compilation (Chapter 10): this block only exists when building on Windows
+// Conditional compilation (Chapter 10): each operating system has its own way of
+// talking to the terminal, so only one of these blocks is compiled
 #ifdef _WIN32
     #define WIN32_LEAN_AND_MEAN  // skip the rarely used parts of windows.h
     #define NOMINMAX             // stop windows.h from defining min and max macros
     #include <windows.h>
+    #include <conio.h>           // _getch: reads one key, without Enter and without echo
+    #include <io.h>              // _isatty
+#else
+    #include <termios.h>         // terminal settings (POSIX: Linux and macOS)
+    #include <unistd.h>          // read, isatty, STDIN_FILENO
 #endif
 
 namespace console {
+
+namespace {
+
+// When the input isn't a keyboard (for example "echo ddds | gem_crawler"), there's no
+// terminal to configure: just read the next character, skipping spaces and new lines
+std::optional<char> readFromStream() {
+    char key = '\0';
+    if (std::cin >> key) {
+        return key;
+    }
+    return std::nullopt;
+}
+
+}  // namespace
 
 void enableAnsiCodes() {
 #ifdef _WIN32
@@ -4538,6 +4577,47 @@ void enableAnsiCodes() {
 void clear() {
     // "\x1b[2J" clears the screen, "\x1b[H" moves the cursor to the top-left corner
     std::cout << "\x1b[2J\x1b[H";
+}
+
+std::optional<char> readKey() {
+#ifdef _WIN32
+    if (!_isatty(_fileno(stdin))) {
+        return readFromStream();
+    }
+    const int key = _getch();
+    if (key == 0 || key == 0xE0) {  // arrows and function keys send two codes...
+        _getch();                   // ...so we discard the second one
+        return '\0';
+    }
+    return static_cast<char>(key);
+#else
+    if (!isatty(STDIN_FILENO)) {
+        return readFromStream();
+    }
+
+    // By default, the terminal keeps what you type until you press Enter ("canonical
+    // mode") and prints every key ("echo"). We turn both off just while we wait
+    termios original{};
+    tcgetattr(STDIN_FILENO, &original);
+    termios raw = original;
+    raw.c_lflag &= ~(ICANON | ECHO | ISIG);  // ISIG off: Ctrl+C arrives as a key (code 3)
+    raw.c_cc[VMIN] = 1;                      // read() returns after at least 1 byte...
+    raw.c_cc[VTIME] = 0;                     // ...and waits for as long as it takes
+    tcsetattr(STDIN_FILENO, TCSANOW, &raw);
+
+    char bytes[8] = {};  // an arrow key arrives as several bytes at once: ESC [ A
+    const ssize_t count = read(STDIN_FILENO, bytes, sizeof bytes);
+
+    tcsetattr(STDIN_FILENO, TCSANOW, &original);  // always give the terminal back as it was
+
+    if (count <= 0 || bytes[0] == 3 || bytes[0] == 4) {  // no input, Ctrl+C or Ctrl+D
+        return std::nullopt;
+    }
+    if (bytes[0] == '\x1b' && count > 1) {  // an escape sequence: arrows and other special keys
+        return '\0';
+    }
+    return bytes[0];
+#endif
 }
 
 }  // namespace console
@@ -4620,7 +4700,7 @@ private:
     enum class State { Playing, LevelComplete, Won, Lost, Quit };
 
     void loadLevel(std::size_t index);
-    void processCommands(const std::string& line);
+    void handleKey(char key);
     bool movePlayer(Vec2 direction);  // returns false if the move didn't use up a turn
     void updateEnemies();
     void collide(Enemy& enemy);
@@ -4638,17 +4718,17 @@ private:
     int gemsCollected_ = 0;
     int score_ = 0;
     int turn_ = 0;
-    std::vector<std::string> messages_;  // what happened since the last command
+    std::vector<std::string> messages_;  // what happened since the last key press
 };
 ```
 
 Now the implementation. Some highlights to look for as you read it:
 
-* __`run()`__ is the game loop: render, read a line, process the commands, check if the level is complete.
+* __`run()`__ is the game loop: render, wait for a key with `console::readKey()`, handle it, check if the level is complete.
 * __`directionForKey`__ returns a `std::optional<Vec2>`: unknown keys simply produce "no direction".
 * __`makeEnemy`__ is a tiny __factory__: it turns `EnemySpawn` data into real objects with `std::make_unique`.
 * __`updateEnemies()`__ calls `decideMove` on each enemy without knowing its concrete type (polymorphism), then removes the defeated ones with `std::erase_if` and a lambda. It plays the same role as Unreal calling `Tick()` on every actor.
-* __`render()`__ draws the tiles into a `Grid<char>` (a "frame buffer"), draws the entities on top, and only then prints everything. Real games also build each frame in a buffer before showing it.
+* __`render()`__ draws the tiles into a `Grid<char>` (a "frame buffer"), draws the entities on top, writes the whole screen into a `std::ostringstream`, and only then prints everything at once. The screen is redrawn on every key press, and one big print keeps it from flickering. Real games also build each frame in a buffer before showing it.
 
 __game/src/Game.cpp__
 
@@ -4659,6 +4739,7 @@ __game/src/Game.cpp__
 #include <cctype>
 #include <iostream>
 #include <optional>
+#include <sstream>
 #include <string_view>
 #include <utility>
 
@@ -4732,13 +4813,13 @@ void Game::run() {
     while (state_ == State::Playing) {
         render();
 
-        std::string line;
-        if (!std::getline(std::cin, line)) {  // input was closed (Ctrl+D / Ctrl+Z)
+        const std::optional<char> key = console::readKey();  // returns as soon as a key is pressed
+        if (!key) {  // no more input
             state_ = State::Quit;
             break;
         }
         messages_.clear();
-        processCommands(line);
+        handleKey(*key);
 
         if (state_ == State::LevelComplete) {
             score_ += 50;
@@ -4781,30 +4862,22 @@ void Game::loadLevel(std::size_t index) {
     }
 }
 
-void Game::processCommands(const std::string& line) {
-    // Several keys can be typed at once: "ddds" moves right 3 times, then down
-    for (const char key : line) {
-        if (state_ != State::Playing) {
-            return;
-        }
-        if (key == 'q' || key == 'Q') {
-            state_ = State::Quit;
-            return;
-        }
+void Game::handleKey(char key) {
+    if (key == 'q' || key == 'Q') {
+        state_ = State::Quit;
+        return;
+    }
 
-        const std::optional<Vec2> direction = directionForKey(key);
-        if (!direction) {
-            if (!std::isspace(static_cast<unsigned char>(key))) {
-                log(std::string("Unknown key '") + key + "'. Use w, a, s, d or q.");
-            }
-            continue;
-        }
+    const std::optional<Vec2> direction = directionForKey(key);
+    if (!direction) {
+        log("Use W, A, S and D to move, or Q to quit.");
+        return;
+    }
 
-        if (movePlayer(*direction)) {
-            ++turn_;
-            if (state_ == State::Playing) {
-                updateEnemies();
-            }
+    if (movePlayer(*direction)) {
+        ++turn_;
+        if (state_ == State::Playing) {
+            updateEnemies();
         }
     }
 }
@@ -4917,31 +4990,36 @@ void Game::render() const {
     }
     frame[player_.position()] = player_.glyph();
 
-    // 3. Print the HUD, the map and the messages
-    console::clear();
-    std::cout << "GEM CRAWLER  |  Level " << levelIndex_ + 1 << "/" << levels_.size() << ": "
-              << level_.name() << '\n'
-              << "HP [" << std::string(static_cast<std::size_t>(player_.health()), '#')
-              << std::string(static_cast<std::size_t>(Player::kMaxHealth - player_.health()), '-')
-              << "]   Gems " << gemsCollected_ << "/" << level_.totalGems() << "   Score "
-              << score_ << "   Turn " << turn_ << "\n\n";
+    // 3. Write the HUD, the map and the messages into a string stream first. The screen is
+    //    redrawn on every key press, and one big print is much faster than hundreds of
+    //    small ones, so the picture doesn't flicker
+    std::ostringstream screen;
+    screen << "GEM CRAWLER  |  Level " << levelIndex_ + 1 << "/" << levels_.size() << ": "
+           << level_.name() << '\n'
+           << "HP [" << std::string(static_cast<std::size_t>(player_.health()), '#')
+           << std::string(static_cast<std::size_t>(Player::kMaxHealth - player_.health()), '-')
+           << "]   Gems " << gemsCollected_ << "/" << level_.totalGems() << "   Score "
+           << score_ << "   Turn " << turn_ << "\n\n";
 
     for (int y = 0; y < frame.height(); ++y) {
         for (int x = 0; x < frame.width(); ++x) {
             const char c = frame[{x, y}];
-            std::cout << colorFor(c) << c;
+            screen << colorFor(c) << c;
         }
-        std::cout << "\x1b[0m\n";
+        screen << "\x1b[0m\n";
     }
 
-    std::cout << "\n@ you   $ gem   X sealed exit   E open exit   b bat (1 dmg)   T troll (2 dmg)\n\n";
+    screen << "\n@ you   $ gem   X sealed exit   E open exit   b bat (1 dmg)   T troll (2 dmg)\n\n";
     for (const std::string& message : messages_) {
-        std::cout << "> " << message << '\n';
+        screen << "> " << message << '\n';
     }
     if (state_ == State::Playing) {
-        std::cout << "\nMove with w/a/s/d (you can chain keys, like \"ddw\"), q to quit. Then press Enter: "
-                  << std::flush;
+        screen << "\nMove with W A S D (no need to press Enter). Q quits. ";
     }
+
+    // 4. Show the finished frame
+    console::clear();
+    std::cout << screen.str() << std::flush;
 }
 ```
 
@@ -4984,7 +5062,19 @@ int main(int argc, char* argv[]) {
 
 #### Step 9: Building and running the game
 
-Open a terminal in the `game` folder. With GCC or Clang, compile all the source files at once (C++20 is required):
+__On Windows, with Visual Studio Community (the easiest way):__ The game comes with a `CMakeLists.txt`, and Visual Studio opens CMake projects directly, with no project file to create:
+
+1. Open __Visual Studio Community__ and, on the start window, click __"Open a local folder"__ (if Visual Studio is already open: __File → Open → Folder...__).
+2. Select the __game__ folder, the one that contains `CMakeLists.txt`.
+3. Wait for Visual Studio to configure the project. The __Output__ window shows "CMake generation finished" when it's done.
+4. In the toolbar, open the dropdown next to the green ▶ button (the "startup item") and choose __gem_crawler.exe__.
+5. Press __Ctrl + F5__ (Debug → Start Without Debugging). Visual Studio builds the game and opens it in a console window. Click that window and play with `W`, `A`, `S` and `D`.
+
+After changing the code, press Ctrl + F5 again to rebuild and run. Press __F5__ instead to run with the debugger: click the left margin of a line in `Game.cpp` to set a breakpoint, and the game pauses there so you can inspect the variables.
+
+Ps. If Visual Studio doesn't recognize the folder as a CMake project, open the __Visual Studio Installer__, click __Modify__ and check that the __"C++ CMake tools for Windows"__ component is selected (it's part of the "Desktop development with C++" workload).
+
+__From the command line:__ Open a terminal in the `game` folder. With GCC or Clang, compile all the source files at once (C++20 is required):
 
 ```bash
 g++ -std=c++20 -Wall -Wextra src/*.cpp -o gem_crawler
@@ -5031,7 +5121,7 @@ cmake -S . -B build
 cmake --build build
 ```
 
-The executable ends up inside the `build` folder (with Visual Studio's generator, inside `build/Debug`). Try running it with a fixed seed, like `gem_crawler 42`, to get the same game every time.
+The executable ends up inside the `build` folder (with Visual Studio's generator, inside `build/Debug`). When you open the folder in Visual Studio, it goes to `out/build/x64-Debug` instead. Try running it from a terminal with a fixed seed, like `gem_crawler 42`, to get the same game every time.
 
 #### Step 10: Sharing your project
 
@@ -5039,6 +5129,7 @@ When you share a C or C++ project (on GitHub, for example), share the __source c
 
 ```
 build/
+out/
 *.exe
 *.o
 *.obj

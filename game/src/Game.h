@@ -20,7 +20,7 @@ private:
     enum class State { Playing, LevelComplete, Won, Lost, Quit };
 
     void loadLevel(std::size_t index);
-    void processCommands(const std::string& line);
+    void handleKey(char key);
     bool movePlayer(Vec2 direction);  // returns false if the move didn't use up a turn
     void updateEnemies();
     void collide(Enemy& enemy);
@@ -38,5 +38,5 @@ private:
     int gemsCollected_ = 0;
     int score_ = 0;
     int turn_ = 0;
-    std::vector<std::string> messages_;  // what happened since the last command
+    std::vector<std::string> messages_;  // what happened since the last key press
 };
