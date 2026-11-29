@@ -1,6 +1,8 @@
 # C and C++ quickstart
 *Essential notes by Renato Lins*
 
+![Repository Banner](./banner/banner.png)
+
 C was created by Dennis Ritchie at Bell Labs in the early 1970s, with one very practical goal: rewriting the Unix operating system in a language that was portable, yet still fast and close to the hardware. A few years later, in 1979, Bjarne Stroustrup (also at Bell Labs) started working on "C with Classes", an extension of C that added the ability to organize programs around objects. In 1983 it was renamed __C++__ (the `++` is C's increment operator, so the name means "one step beyond C"). Half a century later, these two languages are still the foundation under operating systems, browsers, databases, embedded devices and, of course, game engines like __Unreal Engine__.
 
 __C and C++ are two different languages:__ C++ started as a superset of C, and almost every C program is also a valid C++ program. But modern C++ has grown into a very different language, with classes, templates, a huge standard library and automatic resource management. A good way to think about it is that C teaches you how the machine works, and C++ gives you the tools to build big programs on top of that knowledge without losing performance.
