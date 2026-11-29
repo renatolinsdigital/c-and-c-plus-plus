@@ -1,0 +1,14 @@
+# Build output
+build/
+out/
+*.exe
+*.o
+*.obj
+*.pdb
+*.ilk
+*.dSYM/
+a.out
+
+# IDE folders
+.vs/
+.idea/
